@@ -2,6 +2,21 @@ name: Release Template
 
 on:
   workflow_call:
+    secrets:
+      MODRINTH_TOKEN:
+        required: false
+      MODRINTH_PROJECT_ID:
+        required: false
+      CURSEFORGE_TOKEN:
+        required: false
+      CURSEFORGE_PROJECT_ID:
+        required: false
+      MAVEN_CENTRAL_TOKEN:
+        required: false
+      MAVEN_CENTRAL_PASSWORD:
+        required: false
+      MAVEN_CENTRAL_USERNAME:
+        required: false
     inputs:
       mod_archives_name:
         description: 'Mod archives name from gradle.properties'
@@ -22,7 +37,7 @@ on:
         type: string
         default: '7.4'
       modrinth-project:
-        description: 'Modrinth project ID (leave empty to skip Modrinth publish)'
+        description: 'Modrinth project ID fallback (prefer the MODRINTH_PROJECT_ID secret; skip Modrinth publish when all sources are empty)'
         required: false
         type: string
         default: ''
@@ -44,6 +59,7 @@ jobs:
       release-type: ${{ steps.determine-type.outputs.release-type }}
       should-release: ${{ steps.determine-type.outputs.should-release }}
       is-snapshot: ${{ steps.determine-type.outputs.is-snapshot }}
+      should-publish-modrinth: ${{ steps.modrinth-config.outputs.should-publish }}
     steps:
       - uses: actions/checkout@v6
 
@@ -118,6 +134,23 @@ jobs:
           echo "release-type=${RELEASE_TYPE}" >> $GITHUB_OUTPUT
           echo "should-release=${SHOULD_RELEASE}" >> $GITHUB_OUTPUT
           echo "is-snapshot=${IS_SNAPSHOT}" >> $GITHUB_OUTPUT
+
+      # Secrets cannot be referenced in jobs.<job_id>.if, so resolve whether
+      # Modrinth publishing is enabled here and expose it as a job output.
+      # Precedence: MODRINTH_PROJECT_ID secret > modrinth-project input > vars.MODRINTH_ID.
+      - name: Check Modrinth publish configuration
+        id: modrinth-config
+        env:
+          MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}
+          MODRINTH_PROJECT_ID_INPUT: ${{ inputs.modrinth-project }}
+          MODRINTH_PROJECT_ID_VAR: ${{ vars.MODRINTH_ID }}
+        run: |
+          PROJECT_ID="${MODRINTH_PROJECT_ID:-${MODRINTH_PROJECT_ID_INPUT:-${MODRINTH_PROJECT_ID_VAR:-}}}"
+          if [ -n "$PROJECT_ID" ]; then
+            echo "should-publish=true" >> $GITHUB_OUTPUT
+          else
+            echo "should-publish=false" >> $GITHUB_OUTPUT
+          fi
 
   build:
     runs-on: ubuntu-latest
@@ -319,7 +352,7 @@ jobs:
       always() &&
       needs.github-release.result == 'success' &&
       needs.check-version.outputs.should-release == 'true' &&
-      (inputs.modrinth-project != '' || vars.MODRINTH_ID != '')
+      needs.check-version.outputs.should-publish-modrinth == 'true'
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v5
@@ -329,8 +362,13 @@ jobs:
 
       - name: Resolve Modrinth project ID
         id: modrinth-id
+        env:
+          MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID }}
+          MODRINTH_PROJECT_ID_INPUT: ${{ inputs.modrinth-project }}
+          MODRINTH_PROJECT_ID_VAR: ${{ vars.MODRINTH_ID }}
         run: |
-          PROJECT_ID="${{ inputs.modrinth-project || vars.MODRINTH_ID || '' }}"
+          # Secret first, then input fallback, then repository variable fallback.
+          PROJECT_ID="${MODRINTH_PROJECT_ID:-${MODRINTH_PROJECT_ID_INPUT:-${MODRINTH_PROJECT_ID_VAR:-}}}"
           echo "project=${PROJECT_ID}" >> $GITHUB_OUTPUT
 
       - name: Resolve game version
