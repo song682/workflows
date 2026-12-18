@@ -360,6 +360,23 @@ jobs:
           name: mod-jars
           path: build/libs/
 
+      # cloudnode-pro/modrinth-publish@v2 does NOT expand glob patterns in the
+      # files input; it fs.opens the value literally, so "build/libs/*.jar"
+      # triggers ENOENT. Resolve the concrete jar paths (newline-separated) here.
+      - name: Resolve jar files for Modrinth
+        id: resolve-files
+        run: |
+          FILES=$(find build/libs -maxdepth 1 -type f -name '*.jar')
+          if [ -z "$FILES" ]; then
+            echo "::error::No .jar file found under build/libs to publish to Modrinth"
+            exit 1
+          fi
+          {
+            echo "files<<MODRINTH_EOF"
+            echo "$FILES"
+            echo "MODRINTH_EOF"
+          } >> $GITHUB_OUTPUT
+
       - name: Resolve Modrinth project ID
         id: modrinth-id
         env:
@@ -394,7 +411,7 @@ jobs:
           changelog: ${{ needs.generate-changelog.outputs.changelog }}
           loaders: ${{ inputs.modrinth-loaders || 'forge' }}
           game-versions: ${{ steps.game-version.outputs.version }}
-          files: build/libs/*.jar
+          files: ${{ steps.resolve-files.outputs.files }}
           channel: ${{ needs.check-version.outputs.release-type }}
 
   cleanup:
