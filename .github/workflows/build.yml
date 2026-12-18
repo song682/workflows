@@ -13,7 +13,26 @@ on:
         required: false
         type: string
         default: '7.4'
-      
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Pull the combined natives artifact so the jar ships with the JNI
+      # libraries inside. Only runs when the caller passes an artifact name.
+      - name: Download JNI natives (from called workflow)
+        if: inputs.native-sources != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: ${{ inputs.native-sources }}
+          path: .
+
       # Fail fast if the natives artifact did not land where the jar expects them,
       # otherwise Gradle would silently ship a jar without JNI libraries.
       # 快速失败：若 natives 构件没有落到 jar 期望的目录，立即报错，
@@ -27,24 +46,24 @@ on:
           fi
           echo "[✓] JNI natives found:"
           find src/main/resources/natives -type f
-      
+
       - name: Set up JDK 8
         uses: actions/setup-java@v5
         with:
           java-version: '8'
           distribution: 'temurin'
-      
+
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: ${{ inputs.gradle-version || '7.4' }}
         name: Set up Gradle
-        
+
       - name: Add permission
         run: chmod +x ./gradlew
-      
+
       - name: Execute Gradle build
         run: ./gradlew build
-      
+
       - name: Upload a Build Artifact
         uses: actions/upload-artifact@v5
         with:
