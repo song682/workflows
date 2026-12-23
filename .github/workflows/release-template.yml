@@ -327,7 +327,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.release-info.outputs.title }}
-          tag_name: v${{ needs.check-version.outputs.version }}
+          tag_name: ${{ needs.check-version.outputs.version }}
           files: build/libs/*.jar
           draft: false
           prerelease: ${{ needs.check-version.outputs.is-snapshot == 'true' || needs.check-version.outputs.release-type != 'release' }}
@@ -340,7 +340,7 @@ jobs:
             ${{ needs.generate-changelog.outputs.changelog }}
 
             ## Notes
-            Full Changelog: https://github.com/${{ github.repository }}/commits/v${{ needs.check-version.outputs.version }}
+            Full Changelog: https://github.com/${{ github.repository }}/commits/${{ needs.check-version.outputs.version }}
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -427,7 +427,7 @@ jobs:
           echo "- **Release Type**: ${{ needs.check-version.outputs.release-type }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Is Snapshot**: ${{ needs.check-version.outputs.is-snapshot }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Platform Release**: ${{ needs.check-version.outputs.should-release }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **GitHub Release**: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.check-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **GitHub Release**: https://github.com/${{ github.repository }}/releases/tag/${{ needs.check-version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
           if [ "${{ needs.modrinth-publish.result }}" = "success" ]; then
             echo "- **Modrinth Publish**: ✅ Published" >> $GITHUB_STEP_SUMMARY
           elif [ "${{ needs.modrinth-publish.result }}" = "skipped" ]; then
